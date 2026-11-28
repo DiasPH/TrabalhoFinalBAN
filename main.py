@@ -1,5 +1,6 @@
 from datetime import datetime
 import psycopg2
+from psycopg2 import sql
 
 DB_CONFIG = {
     "host": "127.0.0.1",
@@ -132,16 +133,22 @@ def insereStats(conn, posicao: int, id_jogador: int) -> bool:
                 print("Posição Inválida")
                 return False
     except psycopg2.Error as e:
+        conn.rollback()
         print(f"[ERRO POSIÇÃO] {e}")
         return False
 
 def inserir_opt(conn) -> None:
+    print("MENU: ")
     print("1 - Novo Jogador")
     print("2 - Inserir na tabela Atacante")
     print("3 - Inserir na tabela Meio-Campista")
     print("4 - Inseir na tabela zagueiro")
     print("5 - Inserir na tabela goleiro")
     print("6 - Inseir jogador sem posição")
+    print("7 - Inserir adversário")
+    print("8 - Inserir partida")
+    print("9 - Inserir participação em partida")
+    print("0 - Voltar")
     opt = lerInt("Escolha: ")
 
     if opt == 1:
@@ -186,7 +193,7 @@ def inserir_opt(conn) -> None:
             conn.commit()
             print("Registro inserido na tabela.")
         else:
-            print("Opção inválida.")
+            print("Não foi possível inserir o registro.")
 
     elif opt == 6:
         nome = input("Nome: ").strip()
@@ -205,10 +212,11 @@ def inserir_opt(conn) -> None:
                     """,
                     (nome, idade, nac, camisa, jogos),
                 )
-                conn.commit()
-                print(f"Inserido com sucesso! id_jogador = {id_jogador}")
+                id_jogador = cur.fetchone()[0]
+            conn.commit()
+            print(f"Inserido com sucesso! id_jogador = {id_jogador}")
 
-        except:
+        except psycopg2.Error as e:
             conn.rollback()
             print(f"[ERRO JOGADOR] {e}")
 
@@ -285,17 +293,75 @@ def inserir_opt(conn) -> None:
             conn.rollback()
             print(f"[ERRO PARTICIPAÇÃO] {e}")
 
+    elif opt == 0:
+        return
+
     else:
         print("Opção inválida.")
-        
-def remover_opt(conn) -> None:
-    print("MENU: ")
-    print("1 - Remover da tabela jogador")
-    print("2 - Remover da tabela atacante")
-    print("3 - Remover da tabela meio-campista")
-    print("4 - Remover da tabela zagueiro")
-    print("5 - Remover da tabela goleiro")
 
+TABELAS = {
+    1: "jogador",
+    2: "atacante",
+    3: "meio_campista",
+    4: "zagueiro",
+    5: "goleiro",
+    6: "adversario",
+    7: "partida",
+    8: "participacao",
+}
+
+def listaTabela(conn, tabela: str) -> None:
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                sql.SQL("SELECT * FROM {}").format(sql.Identifier(tabela))
+            )
+            colunas = [d[0] for d in cur.description]
+            linhas = cur.fetchall()
+
+    except psycopg2.Error as e:
+            conn.rollback()
+            print(f"[ERRO LISTA TABELA] {e}")
+            return
+
+    print(f"\n--- {tabela.upper()} ({len(linhas)} registros(s)) ---")
+    if not linhas:
+        print("Nenhum registro encontrado.")
+        return
+
+    larguras = [
+        max([len(c)] + [len(str(l[i])) for l in linhas])
+        for i, c in enumerate(colunas)
+    ]
+    print(" | ".join(c.ljust(larguras[i]) for i, c in enumerate(colunas)))
+    print("-+-".join("-" * w for w in larguras))
+    for l in linhas:
+        print(" | ".join(str(v).ljust(larguras[i]) for i, v in enumerate(l)))
+    print()
+
+def listar_opt(conn) -> None:
+    print("MENU: ")
+    print("1 - Listar tabela jogador")
+    print("2 - Listar tabela atacante")
+    print("3 - Listar tabela meio-campista")
+    print("4 - Listar tabela zagueiro")
+    print("5 - Listar tabela goleiro")
+    print("6 - Listar tabela adversario")
+    print("7 - Listar tabela partida")
+    print("8 - Listar tabela participacao")
+    print("9 - Listar todas as tabelas")
+    print("0 - Voltar")
+    opt = lerInt("Escolha: ")
+
+    if opt in TABELAS:
+        listaTabela(conn, TABELAS[opt])
+    elif opt == 9:
+        for tabela in TABELAS.values():
+            listaTabela(conn, tabela)
+    elif opt == 0:
+        return
+    else:
+        print("Opção inválida.")
 
 
 def main() -> None:
@@ -312,12 +378,20 @@ def main() -> None:
             while True:
                 print("Menu Principal")
                 print("==================")
+                print("0 - Sair")
                 print("1 - Inserir novas tuplas")
+                print("2 - Listar tuplas")
                 opt = lerInt("Escolha: ")
 
                 if opt == 1:
                     inserir_opt(conn)
 
+                elif opt == 2:
+                    listar_opt(conn)
+
+                elif opt == 0:
+                    print("Saindo...")
+                    break
                 else:
                     print("Opção inválida")
 

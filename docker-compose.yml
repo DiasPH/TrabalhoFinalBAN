@@ -16,7 +16,7 @@ services:
     image: dpage/pgadmin4
     container_name: tottenham_pgadmin
     environment:
-      PGADMIN_DEFAULT_EMAIL: admin@tottenham.local
+      PGADMIN_DEFAULT_EMAIL: admin@tottenham.org
       PGADMIN_DEFAULT_PASSWORD: admin
     ports:
       - "5050:80"
