@@ -1,3 +1,4 @@
+from datetime import datetime
 import psycopg2
 
 DB_CONFIG = {
@@ -15,6 +16,25 @@ def lerInt(prompt: str) -> int:
         except ValueError:
             print("Entrada inválida. Digite um número inteiro.")
 
+def lerData(prompt: str) -> str:
+    while True:
+        valor = input(prompt).strip()
+        try:
+            datetime.strptime(valor, "%Y-%m-%d")
+            return valor
+        except ValueError:
+            print("Data inválida. Use o formato AAAA-MM-DD (ex: 2026-11-27).")
+
+
+def lerBool(prompt: str) -> bool:
+    while True:
+        valor = input(prompt).strip().lower()
+        if valor in ("s", "sim", "1", "true", "t"):
+            return True
+        if valor in ("n", "nao", "não", "0", "false", "f"):
+            return False
+        print("Entrada inválida. Digite 's' para sim ou 'n' para não.")
+
 
 def listaJogadores(conn):
     with conn.cursor() as cur:
@@ -22,6 +42,34 @@ def listaJogadores(conn):
         rows = cur.fetchall()
         for row in rows:
             print(row)
+
+def listaAdversarios(conn) -> None:
+    with conn.cursor() as cur:
+        cur.execute("SELECT nome_adversario, pais, estadio FROM adversario ORDER BY nome_adversario;")
+        rows = cur.fetchall()
+        print("\n--- Adversários ---")
+        for row in rows:
+            print(f"Adversário: {row[0]} | País: {row[1]} | Estádio: {row[2]}")
+        print()
+
+
+def listaPartidas(conn) -> None:
+    with conn.cursor() as cur:
+        cur.execute(
+            """
+            SELECT id_partida, data, local, nome_adversario, gols_tottenham, gols_adversario
+            FROM partida
+            ORDER BY id_partida;
+            """
+        )
+        rows = cur.fetchall()
+        print("\n--- Partidas ---")
+        for row in rows:
+            print(
+                f"ID: {row[0]} | Data: {row[1]} | Local: {row[2]} | "
+                f"Tottenham {row[4]} x {row[5]} {row[3]}"
+            )
+        print()
     
 
 
@@ -163,6 +211,82 @@ def inserir_opt(conn) -> None:
         except:
             conn.rollback()
             print(f"[ERRO JOGADOR] {e}")
+
+    elif opt == 7:
+        nome_adv = input("Nome do adversário: ").strip()
+        pais = input("País: ").strip()
+        estadio = input("Estádio: ").strip()
+
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO adversario (nome_adversario, pais, estadio)
+                    VALUES (%s, %s, %s);
+                    """,
+                    (nome_adv, pais, estadio),
+                )
+                conn.commit()
+                print(f"Adversário '{nome_adv}' inserido com sucesso!")
+        except psycopg2.Error as e:
+            conn.rollback()
+            print(f"[ERRO ADVERSÁRIO] {e}")
+
+    elif opt == 8:
+        listaAdversarios(conn)
+        data = lerData("Data da partida (AAAA-MM-DD): ")
+        local = input("Local da partida: ").strip()
+        nome_adv = input("Nome do adversário (exatamente como cadastrado): ").strip()
+        gols_tot = lerInt("Gols do Tottenham: ")
+        gols_adv = lerInt("Gols do adversário: ")
+
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO partida (data, local, nome_adversario, gols_tottenham, gols_adversario)
+                    VALUES (%s, %s, %s, %s, %s)
+                    RETURNING id_partida;
+                    """,
+                    (data, local, nome_adv, gols_tot, gols_adv),
+                )
+                id_partida = cur.fetchone()[0]
+                conn.commit()
+                print(f"Partida inserida com sucesso! id_partida = {id_partida}")
+        except psycopg2.Error as e:
+            conn.rollback()
+            print(f"[ERRO PARTIDA] {e}")
+
+    elif opt == 9:
+        listaPartidas(conn)
+        id_partida = lerInt("ID da partida: ")
+        listaJogadores(conn)
+        id_jogador = lerInt("ID do jogador: ")
+        tempo = lerInt("Tempo jogado (0..90): ")
+        titular = lerBool("Foi titular? (s/n): ")
+        gols_part = lerInt("Gols na partida: ")
+        assist_part = lerInt("Assistências na partida: ")
+
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO participacao (
+                        id_partida, id_jogador, tempo_jogado,
+                        titular, gols_partida, assistencias_partida
+                    )
+                    VALUES (%s, %s, %s, %s, %s, %s);
+                    """,
+                    (id_partida, id_jogador, tempo, titular, gols_part, assist_part),
+                )
+                conn.commit()
+                print("Participação registrada com sucesso!")
+        except psycopg2.Error as e:
+            conn.rollback()
+            print(f"[ERRO PARTICIPAÇÃO] {e}")
+
+    else:
+        print("Opção inválida.")
         
 def remover_opt(conn) -> None:
     print("MENU: ")
