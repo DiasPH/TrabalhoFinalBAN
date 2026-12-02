@@ -76,7 +76,7 @@ def lerPosicao() -> int:
     return lerInt("Escolha: ")
 
  
-def mostra(conn, titulo: str, consulta: str) -> None:
+def mostra(conn, titulo: str, consulta: str, avisaVazio: bool = True) -> None:
     try:
         with conn.cursor() as cur:
             cur.execute(consulta)
@@ -85,6 +85,9 @@ def mostra(conn, titulo: str, consulta: str) -> None:
     except psycopg2.Error as e:
         conn.rollback()
         print(f"[ERRO] {e}")
+        return
+
+    if not linhas and not avisaVazio:
         return
  
     print(f"\n--- {titulo} ---")
@@ -312,7 +315,35 @@ def remover_opt(conn) -> None:
     except psycopg2.Error as e:
         conn.rollback()
         print(f"[ERRO REMOÇÃO] {e}")
- 
+
+def statsJogador(conn) -> None:
+    listaJogadores(conn)
+    id_jogador = lerInt("Id do jogador: ")
+
+    mostra(conn, "Dados do jogador",
+           f"SELECT * FROM jogador WHERE id_jogador = {id_jogador}")
+
+    for tabela, _ in POSICOES.values():
+
+        mostra(conn, f"Estatísticas completas de um jogador", f"""
+                    SELECT j.nome, p.*
+                    FROM jogador j
+                    JOIN {tabela} p ON p.id_jogador = j.id_jogador
+                    WHERE j.id_jogador = {id_jogador}
+                """, avisaVazio =False)
+
+
+def valorUnico(conn, consulta: str):
+    try:
+        with conn.cursor() as cur:
+            cur.execute(consulta)
+            valor = cur.fetchone()[0]
+        conn.commit()
+        return valor
+    except psycopg2.Error as e:
+        conn.rollback()
+        print(f"[ERRO] {e}")
+        return None
  
 def consultas_opt(conn) -> None:
     print("\nCONSULTAS:")
@@ -320,6 +351,7 @@ def consultas_opt(conn) -> None:
     print("2 - Atuação dos jogadores por partida (junção)")
     print("3 - Partidas com gols do Tottenham acima da média (subconsulta + AVG)")
     print("4 - Atacantes com gols acima da média (subconsulta + AVG)")
+    print("5 - Estatísticas completas de um jogador (junção)")
     print("0 - Voltar")
     opt = lerInt("Escolha: ")
  
@@ -342,21 +374,34 @@ def consultas_opt(conn) -> None:
         """)
  
     elif opt == 3:
-        mostra(conn, "Partidas com gols acima da média", """
-            SELECT id_partida, data, nome_adversario, gols_tottenham
-            FROM partida
-            WHERE gols_tottenham > (SELECT AVG(gols_tottenham) FROM partida)
-            ORDER BY gols_tottenham DESC
-        """)
+        media = valorUnico(conn, "SELECT ROUND(AVG(gols_tottenham), 2) FROM partida")
+        if media is None:
+            print("Sem partidas cadastradas.")
+        else:
+            print(f"Média de gols do Tottenham: {media:.2f}")
+            mostra(conn, "Partidas com gols acima da média", """
+                SELECT id_partida, data, nome_adversario, gols_tottenham
+                FROM partida
+                WHERE gols_tottenham > (SELECT AVG(gols_tottenham) FROM partida)
+                ORDER BY gols_tottenham DESC
+            """)
  
     elif opt == 4:
-        mostra(conn, "Atacantes com gols acima da média", """
-            SELECT j.nome, a.gols
-            FROM atacante a
-            JOIN jogador j ON j.id_jogador = a.id_jogador
-            WHERE a.gols > (SELECT AVG(gols) FROM atacante)
+        media = valorUnico(conn, "SELECT ROUND(AVG(gols), 2) FROM atacante")
+        if media is None:
+            print("Sem atacantes cadastrados.")
+        else:
+            print(f"Média de gols dos atacantes: {media:.2f}")
+            mostra(conn, "Atacantes com gols acima da média", """
+                SELECT j.nome, a.gols
+                FROM atacante a
+                JOIN jogador j ON j.id_jogador = a.id_jogador
+                WHERE a.gols > (SELECT AVG(gols) FROM atacante)
             ORDER BY a.gols DESC
         """)
+ 
+    elif opt == 5:
+        statsJogador(conn)
  
     elif opt != 0:
         print("Opção inválida.")
